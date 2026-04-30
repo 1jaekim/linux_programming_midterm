@@ -3,6 +3,10 @@
 > Gemini API를 이용해 **강의 PDF를 과목별로 자동 요약·정리**해주는 웹앱.
 > 강의자료를 올리기만 하면 과목별로 미리 설정해 둔 프롬프트로 LLM에게 전달되어, 시험 대비용 마크다운 요약이 만들어집니다.
 
+본 프로젝트는 LP-15 수업 예제(Django + PostgreSQL + Nginx + Docker Compose)의 **구조와 실행 방식은 그대로 따르되**, 게시판이 아닌 새로운 도메인(강의자료 요약)을 구현한 결과물입니다.
+
+---
+
 ## 0. 프로젝트 동기
 
 평소 강의 자료로 공부하면서 직접 겪었던 두 가지 불편함에서 출발했습니다.
@@ -51,11 +55,13 @@ LLM 으로 요약을 받는 것 자체는 누구나 하지만, 받은 요약을 
 study-summarizer/
 ├── docker-compose.yml          # 3개 서비스(db, web, nginx) 정의
 ├── .env.example                # 환경 변수 예시 (실제 사용 시 .env로 복사)
+├── .gitignore                  # .env, get-docker.sh 등 비공개 파일 차단
 ├── nginx/
 │   ├── Dockerfile
 │   └── nginx.conf              # /static/, /media/, / → web 프록시
 └── web/
     ├── Dockerfile              # Python 3.11-slim 기반
+    ├── .dockerignore
     ├── requirements.txt
     ├── manage.py
     ├── config/                 # Django 프로젝트 설정
@@ -118,15 +124,38 @@ Summary 저장 (markdown) → status=DONE
 ### 6.1 사전 준비
 
 1. Docker / Docker Compose 설치
-2. Gemini API 키 발급 — <https://aistudio.google.com/app/apikey>
-3. 환경 변수 파일 작성
+2. Gemini API 키 발급 — <https://aistudio.google.com/apikey>
+3. 환경 변수 파일 작성 (다음 §6.2 참고)
+
+### 6.2 환경 변수 채우기 — 가장 중요
+
+레포에는 실제 키가 아닌 **템플릿(`.env.example`)** 만 들어있습니다. 클론한 뒤 본인 환경에 맞춰 직접 값을 채워야 컨테이너가 정상 기동됩니다.
 
 ```bash
 cp .env.example .env
-# .env 를 열어 GEMINI_API_KEY 와 SECRET_KEY 등을 채워 넣음
+nano .env       # 또는 vi / VS Code 등 원하는 에디터로 열기
 ```
 
-### 6.2 컨테이너 빌드 & 실행
+각 변수 채우는 법:
+
+| 변수 | 채우는 방법 | 예시 |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | 터미널에서 `python3 -c "import secrets; print(secrets.token_urlsafe(60))"` 실행 후 결과를 그대로 붙여넣기 | `xK7fQ9...총 60자 이상의 랜덤 문자열` |
+| `DJANGO_DEBUG` | 로컬 개발 시 `True`, AWS Lightsail 등 운영 배포 시 반드시 `False` | `True` / `False` |
+| `ALLOWED_HOSTS` | 접속할 호스트를 콤마로 나열. 로컬은 그대로 두고, 서버 배포 시 정적 IP 추가 | `localhost,127.0.0.1,3.38.125.158` |
+| `POSTGRES_DB` | DB 이름. 기본값 그대로 사용 가능 | `study_db` |
+| `POSTGRES_USER` | DB 사용자명. 기본값 그대로 사용 가능 | `study_user` |
+| `POSTGRES_PASSWORD` | **반드시 본인이 정한 임의 비밀번호로 변경** (운영 시 더더욱) | `Xy7!p2Lq9$Mn` |
+| `POSTGRES_HOST` | Compose 서비스명을 그대로 사용. 절대 변경 X | `db` |
+| `POSTGRES_PORT` | PostgreSQL 기본 포트 | `5432` |
+| `GEMINI_API_KEY` | <https://aistudio.google.com/apikey> 접속 → **Create API key** → 발급된 키를 복사해 붙여넣기 | `AIzaSy...` 로 시작하는 39자 문자열 |
+
+> **주의사항**
+> - `.env` 는 `.gitignore` 에 등록돼 있어 커밋되지 않습니다. 절대 GitHub 에 올리지 마세요.
+> - `GEMINI_API_KEY` 가 비어 있으면 실제 LLM 호출 대신 **더미 요약**이 반환됩니다 (흐름 확인용).
+> - 값을 변경한 뒤에는 `docker compose up -d --force-recreate web` 으로 재시작해야 적용됩니다 (단순 `restart` 는 `.env` 를 다시 읽지 않음).
+
+### 6.3 컨테이너 빌드 & 실행
 
 ```bash
 docker compose up -d --build
@@ -140,18 +169,18 @@ docker compose up -d --build
 
 가 순서대로 수행됩니다.
 
-### 6.3 관리자 계정 생성 (최초 1회)
+### 6.4 관리자 계정 생성 (최초 1회)
 
 ```bash
 docker compose exec web python manage.py createsuperuser
 ```
 
-### 6.4 접속
+### 6.5 접속
 
 - 웹앱: <http://localhost/>
 - Admin: <http://localhost/admin/>
 
-### 6.5 종료 / 재기동
+### 6.6 종료 / 재기동
 
 ```bash
 docker compose down            # 컨테이너만 내림
@@ -176,7 +205,7 @@ docker compose up -d           # 다시 기동
 ### 7.2 정적 IP 할당
 
 콘솔 → **Networking** → **Create static IP** → 인스턴스에 attach.
-재부팅해도 IP 가 유지되어 `DJANGO_ALLOWED_HOSTS` 관리가 편해집니다.
+재부팅해도 IP 가 유지되어 `ALLOWED_HOSTS` 관리가 편해집니다.
 
 ### 7.3 방화벽 (IPv4 Firewall)
 
@@ -228,11 +257,11 @@ cp .env.example .env
 nano .env
 ```
 
-운영 환경에서 반드시 변경할 값:
+운영 환경에서는 §6.2 표의 값들을 다음 기준으로 채웁니다:
 
 ```env
 DJANGO_DEBUG=False
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,<PUBLIC_IP>
+ALLOWED_HOSTS=localhost,127.0.0.1,<PUBLIC_IP>
 DJANGO_SECRET_KEY=<랜덤 50자 이상>
 POSTGRES_PASSWORD=<강한 비밀번호>
 GEMINI_API_KEY=<본인 키>
@@ -254,7 +283,9 @@ docker compose exec web python manage.py collectstatic --noinput
 docker compose exec web python manage.py createsuperuser
 ```
 
-브라우저에서 `http://<PUBLIC_IP>` 접속하면 로그인 페이지가 나옵니다.
+브라우저에서 **`http://<PUBLIC_IP>` (정적 IP) 로 직접 접속**하면 로그인 페이지가 나옵니다.
+
+> 본 프로젝트는 별도의 도메인 / 공인 DNS 를 등록하지 않았습니다. 외부 접속은 Lightsail 정적 IP 주소를 그대로 사용합니다. (도메인을 붙이고 싶다면 가비아·Cloudflare 등에서 도메인 구매 후 A 레코드를 정적 IP 로 지정하고, `.env` 의 `ALLOWED_HOSTS` 에 도메인 추가 → `docker compose up -d --force-recreate web`.)
 
 ### 7.8 운영 중 자주 쓰는 명령
 
@@ -301,11 +332,11 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
 | 증상 | 원인 / 조치 |
 | --- | --- |
-| 요약 페이지에 "GEMINI_API_KEY가 설정되지 않아 더미 요약…" 메시지 | `.env`의 `GEMINI_API_KEY`가 비어 있음. 키 추가 후 `docker compose restart web` |
+| 요약 페이지에 "GEMINI_API_KEY가 설정되지 않아 더미 요약…" 메시지 | `.env`의 `GEMINI_API_KEY`가 비어 있음. 키 추가 후 `docker compose up -d --force-recreate web` |
 | 업로드 시 `PDF에서 텍스트를 추출할 수 없습니다` | 스캔본(이미지) PDF는 미지원. OCR을 거친 PDF를 사용 |
 | 502 Bad Gateway (Nginx) | `web` 컨테이너가 아직 기동 중. `docker compose logs -f web` 확인 |
-| `CSRF verification failed` | `.env`의 `DJANGO_ALLOWED_HOSTS` 또는 settings의 `CSRF_TRUSTED_ORIGINS`에 접근 도메인을 추가 |
-| `DisallowedHost` 에러 (Lightsail) | `.env`의 `DJANGO_ALLOWED_HOSTS` 에 접속 IP/도메인 미포함. 변경 후 `docker compose up -d --force-recreate web` |
+| `CSRF verification failed` | `.env`의 `ALLOWED_HOSTS` 또는 settings의 `CSRF_TRUSTED_ORIGINS`에 접근 도메인을 추가 |
+| `DisallowedHost` 에러 (Lightsail) | `.env`의 `ALLOWED_HOSTS` 에 접속 IP/도메인 미포함. 변경 후 `docker compose up -d --force-recreate web` |
 | `git push` 시 `Password authentication is not supported` | GitHub HTTPS 인증은 PAT 필요. <https://github.com/settings/tokens> 에서 `repo` scope 토큰 생성 후 비밀번호 자리에 입력 |
 | Docker 빌드 중 `Killed` (OOM) | Lightsail 1 GB 인스턴스에서 발생. 위 7.9 의 swap 추가 절차 참고 |
 
