@@ -1,0 +1,26 @@
+# Python / Django
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+db.sqlite3
+staticfiles/
+media/
+
+# Env / Secrets
+.env
+.env.*
+*.pem
+db_password.txt
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
+
+# Docker
+docker-compose.override.yml
+.env
+.DS_Store

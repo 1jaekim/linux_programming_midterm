@@ -1,0 +1,34 @@
+{% extends "summarizer/base.html" %}
+
+{% block title %}과목 목록 · Study Summarizer{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <h1>내 과목</h1>
+        <p class="muted">과목별로 PDF를 올리면 Gemini가 자동으로 요약을 만들어 드립니다.</p>
+    </div>
+    <a href="{% url 'subject_create' %}" class="btn btn-primary">+ 과목 추가</a>
+</section>
+
+{% if subjects %}
+    <ul class="card-grid">
+        {% for subject in subjects %}
+            <li class="card">
+                <a class="card-link" href="{{ subject.get_absolute_url }}">
+                    <h2 class="card-title">{{ subject.name }}</h2>
+                    {% if subject.description %}
+                        <p class="card-desc">{{ subject.description }}</p>
+                    {% endif %}
+                    <p class="card-meta">강의 자료 {{ subject.lectures.count }}개</p>
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <div class="empty">
+        <p>아직 등록한 과목이 없습니다.</p>
+        <a href="{% url 'subject_create' %}" class="btn btn-primary">첫 과목 만들기</a>
+    </div>
+{% endif %}
+{% endblock %}

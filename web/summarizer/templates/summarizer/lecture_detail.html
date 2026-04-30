@@ -1,0 +1,54 @@
+{% extends "summarizer/base.html" %}
+
+{% block title %}{{ lecture.title }} · {{ lecture.subject.name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb">
+    <a href="{% url 'subject_list' %}">과목 목록</a> ›
+    <a href="{{ lecture.subject.get_absolute_url }}">{{ lecture.subject.name }}</a> ›
+    <span>{{ lecture.title }}</span>
+</nav>
+
+<section class="page-header">
+    <div>
+        <h1>{{ lecture.title }}</h1>
+        <p class="muted">
+            {{ lecture.page_count|default:"?" }}p ·
+            업로드 {{ lecture.created_at|date:"Y-m-d H:i" }} ·
+            <span class="badge badge--{{ lecture.status }}">{{ lecture.get_status_display }}</span>
+        </p>
+    </div>
+    <div class="header-actions">
+        <a href="{{ lecture.pdf_file.url }}" class="btn btn-ghost" target="_blank" rel="noopener">원본 PDF 열기</a>
+        <form method="post" action="{% url 'lecture_regenerate' lecture.pk %}" class="inline-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost">요약 다시 생성</button>
+        </form>
+        <form method="post" action="{% url 'lecture_delete' lecture.pk %}" class="inline-form"
+              onsubmit="return confirm('이 강의 자료와 요약을 삭제할까요?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">삭제</button>
+        </form>
+    </div>
+</section>
+
+{% if lecture.status == 'failed' %}
+    <div class="alert alert-danger">
+        <strong>요약 생성에 실패했습니다.</strong>
+        <p>{{ lecture.error_message }}</p>
+    </div>
+{% endif %}
+
+{% if summary_html %}
+    <article class="summary-card">
+        <h2 class="section-title">📝 요약</h2>
+        <div class="markdown-body">
+            {{ summary_html|safe }}
+        </div>
+    </article>
+{% else %}
+    <div class="empty">
+        <p>아직 요약이 없습니다.</p>
+    </div>
+{% endif %}
+{% endblock %}

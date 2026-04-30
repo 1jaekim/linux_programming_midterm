@@ -1,0 +1,38 @@
+{% extends "summarizer/base.html" %}
+
+{% block title %}{% if mode == 'create' %}과목 추가{% else %}과목 수정{% endif %} · Study Summarizer{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>{% if mode == 'create' %}새 과목 만들기{% else %}{{ subject.name }} 수정{% endif %}</h1>
+</section>
+
+<form method="post" class="form-card">
+    {% csrf_token %}
+
+    <div class="field">
+        <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+        {{ form.name }}
+        {% if form.name.errors %}<p class="error">{{ form.name.errors|join:" / " }}</p>{% endif %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+        {{ form.description }}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.prompt_template.id_for_label }}">{{ form.prompt_template.label }}</label>
+        <p class="help">PDF를 요약할 때 LLM에게 전달되는 프롬프트입니다. 과목 성격에 맞게 자유롭게 수정하세요.</p>
+        {{ form.prompt_template }}
+    </div>
+
+    <div class="actions">
+        <a href="{% if mode == 'update' %}{{ subject.get_absolute_url }}{% else %}{% url 'subject_list' %}{% endif %}"
+           class="btn btn-ghost">취소</a>
+        <button type="submit" class="btn btn-primary">
+            {% if mode == 'create' %}만들기{% else %}저장{% endif %}
+        </button>
+    </div>
+</form>
+{% endblock %}
